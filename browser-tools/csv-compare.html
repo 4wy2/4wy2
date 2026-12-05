@@ -1,0 +1,85 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>مقارنة ملفات CSV</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf3ef;color:#17342c;font:17px/1.7 "Segoe UI",Tahoma,sans-serif}main{max-width:920px;margin:6vh auto;padding:24px}h1{font-size:clamp(30px,6vw,52px);margin:0}section{background:white;border:1px solid #cbd9d1;padding:20px;border-radius:14px;margin:16px 0}.files{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px}label{display:grid;gap:6px;font-weight:bold}input,select,button{font:inherit;max-width:100%}input,select{border:1px solid #9dad9f;border-radius:8px;padding:8px;background:white}button{border:0;border-radius:8px;background:#185846;color:white;padding:8px 18px;cursor:pointer}button:disabled{opacity:.45}table{border-collapse:collapse;width:100%}th,td{padding:8px;border-bottom:1px solid #dce4dd;text-align:start;white-space:pre-wrap;overflow-wrap:anywhere}#output{overflow:auto}p{margin:8px 0}button:focus-visible{outline:3px solid #ecaf39}
+</style><main><h1>مقارنة ملفات CSV</h1><p>قارن نسختين من جدول باستخدام رقم الطلب أو أي عمود يميّز كل صف. تُقرأ الملفات على جهازك.</p>
+<section><div class="files"><label>النسخة السابقة<input id="old" type="file" accept=".csv,text/csv"></label><label>النسخة الجديدة<input id="fresh" type="file" accept=".csv,text/csv"></label></div>
+<p>استخدم ملفّين بترميز UTF-8 وفواصل إنجليزية وبنفس أسماء الأعمدة.</p><button id="demo">جرّب مثال الطلبات</button></section>
+<section><label>العمود المعرّف<select id="key" disabled><option>اختر الملفّين أولًا</option></select></label><p role="status" id="summary"></p><div id="output"></div></section></main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+let datasets, revision=0;
+function readCSV(source){
+ const rows=[];let row=[],value='',quoted=false,closed=false;
+ source=source.replace(/^\uFEFF/,'');
+ for(let i=0;i<source.length;i++){
+  const ch=source[i];
+  if(quoted){
+   if(ch!=='"'){value+=ch;continue}
+   if(source[i+1]==='"'){value+='"';i++;continue}
+   quoted=false;closed=true;continue;
+  }
+  if(ch===','){row.push(value);value='';closed=false;continue}
+  if(ch==='\r'||ch==='\n'){
+   if(ch==='\r'&&source[i+1]==='\n')i++;
+   if(row.length||value||closed)rows.push([...row,value]);
+   row=[];value='';closed=false;continue;
+  }
+  if(closed||ch==='"'&&value)throw Error('علامات الاقتباس غير صحيحة داخل الملف.');
+  if(ch==='"')quoted=true;else value+=ch;
+ }
+ if(quoted)throw Error('يوجد حقل مقتبس لم يُغلق.');
+ if(row.length||value||closed)rows.push([...row,value]);
+ const headers=rows.shift();
+ if(!headers||headers.some(h=>!h.trim())||new Set(headers).size!==headers.length)throw Error('يلزم عنوان مختلف وغير فارغ لكل عمود.');
+ if(rows.some(r=>r.length!==headers.length))throw Error('عدد الحقول في أحد الصفوف يختلف عن عدد الأعمدة.');
+ return {headers,rows};
+}
+function indexRows(data,key){
+ const index=new Map(), pos=data.headers.indexOf(key);
+ for(const row of data.rows){
+  const id=row[pos];
+  if(!id.trim()||index.has(id))throw Error('العمود المختار فيه قيمة فارغة أو مكررة. اختر عمودًا يميّز كل صف.');
+  index.set(id,row);
+ }
+ return index;
+}
+function render(){
+ el('output').replaceChildren();
+ try{
+  const [before,after]=datasets,key=el('key').value,a=indexRows(before,key),b=indexRows(after,key);
+  const positions=before.headers.map(h=>after.headers.indexOf(h));
+  let added=0,removed=0,changed=0,total=0;const preview=[];
+  function record(...cells){total++;if(preview.length<200)preview.push(cells)}
+  for(const [id,row] of a){
+   if(!b.has(id)){removed++;record('حذف',id,'—','—','—');continue}
+   let dirty=false;
+   positions.forEach((pos,i)=>{
+    if(row[i]!==b.get(id)[pos]){dirty=true;record('تعديل',id,before.headers[i],row[i],b.get(id)[pos])}
+   });
+   if(dirty)changed++;
+  }
+  for(const id of b.keys())if(!a.has(id)){added++;record('إضافة',id,'—','—','—')}
+  el('summary').textContent='صفوف مضافة: '+added+'  ·  محذوفة: '+removed+'  ·  معدّلة: '+changed+(total>200?'  ·  تظهر أول 200 نتيجة من '+total:'');
+  if(!total)return;
+  const table=document.createElement('table');
+  for(const [i,fields] of [['التغيير',key,'العمود','قبل','بعد'],...preview].entries()){
+   const tr=table.insertRow();for(const field of fields){const cell=document.createElement(i?'td':'th');cell.textContent=field;tr.append(cell)}
+  }
+  el('output').append(table);
+ }catch(e){el('summary').textContent=e.message}
+}
+function setup(texts){
+ datasets=texts.map(readCSV);const [a,b]=datasets;
+ if(a.headers.length!==b.headers.length||a.headers.some(h=>!b.headers.includes(h)))throw Error('أسماء الأعمدة مختلفة بين الملفّين.');
+ el('key').replaceChildren(...a.headers.map(h=>new Option(h,h)));el('key').disabled=false;render();
+}
+async function loadFiles(){
+ const token=++revision;el('key').replaceChildren();el('key').disabled=true;el('summary').textContent='';el('output').replaceChildren();
+ const files=[el('old').files[0],el('fresh').files[0]];if(files.some(f=>!f))return;
+ try{const texts=await Promise.all(files.map(f=>f.text()));if(token===revision)setup(texts)}
+ catch(e){if(token===revision)el('summary').textContent=e.message}
+}
+el('old').onchange=el('fresh').onchange=loadFiles;el('key').onchange=render;
+el('demo').onclick=()=>{revision++;el('old').value=el('fresh').value='';setup(['رقم الطلب,الحالة\n1001,جديد\n1002,جديد','رقم الطلب,الحالة\n1001,تم الشحن\n1003,جديد'])};
+</script></html>
