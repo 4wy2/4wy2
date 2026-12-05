@@ -1,0 +1,27 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مطابقة قائمتين</title>
+<style>body{max-width:850px;margin:5vh auto;padding:20px;background:#faf6f0;color:#3a3028;font:17px/1.7 system-ui}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:18px}label{display:block;font-weight:600}textarea{box-sizing:border-box;width:100%;min-height:170px;padding:12px;font:inherit;border:1px solid #928375;border-radius:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:12px}h2{font-size:1.1em}</style>
+<h1>مطابقة قائمتين</h1><p>الصق رقم طلب أو اسمًا في كل سطر. تتجاهل المقارنة الأسطر الفارغة والتكرار والمسافات عند الطرفين.</p><div class="cols"><label>القائمة الأولى<textarea id="a" dir="auto"></textarea></label><label>القائمة الثانية<textarea id="b" dir="auto"></textarea></label></div><label><input type="checkbox" id="fold"> تجاهل حالة الحروف الإنجليزية</label><div id="out" aria-live="polite"></div>
+<script>
+function compareLists(first,second,fold){
+ function entries(text){
+  const map=new Map();
+  for(const line of text.split(/\r\n|\r|\n/)){
+   const value=line.trim(),key=fold?value.toLowerCase():value;
+   if(value&&!map.has(key))map.set(key,value);
+  }
+  return map;
+ }
+ const a=entries(first),b=entries(second);
+ return [Array.from(a).filter(([k])=>!b.has(k)),Array.from(a).filter(([k])=>b.has(k)),Array.from(b).filter(([k])=>!a.has(k))].map(group=>group.map(entry=>entry[1]));
+}
+function render(){
+ const get=id=>document.getElementById(id),out=get('out');out.replaceChildren();
+ const groups=compareLists(get('a').value,get('b').value,get('fold').checked);
+ groups.forEach((values,i)=>{
+  const heading=document.createElement('h2'),result=document.createElement('pre');
+  heading.textContent=['فقط في الأولى','مشتركة','فقط في الثانية'][i]+' ('+values.length+')';
+  result.dir='auto';result.textContent=values.join('\n')||'—';out.append(heading,result);
+ });
+}
+document.addEventListener('input',render);render();
+</script></html>
